@@ -8,10 +8,10 @@ import (
 )
 
 type SpikeEvent struct {
-	Time        time.Time
-	Window      time.Duration
-	Count       int
-	TaskNames   []string
+	Time           time.Time
+	Window         time.Duration
+	Count          int
+	TaskNames      []string
 	HostOrResource string
 }
 
@@ -54,39 +54,58 @@ func DetectSpikes(exs []task.Execution, window time.Duration, threshold int) []S
 			return group[i].Start.Before(group[j].Start)
 		})
 
-		seen := make(map[int64]bool)
-		for i := 0; i < len(group); i++ {
-			windowEnd := group[i].Start.Add(sd.Window)
-			var batch []task.Execution
-			for j := i; j < len(group); j++ {
-				if group[j].Start.After(windowEnd) {
-					break
-				}
-				batch = append(batch, group[j])
+		type candidate struct {
+			start int
+			end   int
+		}
+		var candidates []candidate
+		end := 0
+		for start := range group {
+			if end < start {
+				end = start
 			}
-			if len(batch) >= sd.Threshold {
-				bucket := group[i].Start.Unix() / int64(sd.Window.Seconds())
-				if seen[bucket] {
-					continue
-				}
-				seen[bucket] = true
-				names := make([]string, 0, len(batch))
-				seenNames := make(map[string]bool)
-				for _, e := range batch {
-					if !seenNames[e.Task.Name] {
-						names = append(names, e.Task.Name)
-						seenNames[e.Task.Name] = true
-					}
-				}
-				spikes = append(spikes, SpikeEvent{
-					Time:           group[i].Start,
-					Window:         sd.Window,
-					Count:          len(batch),
-					TaskNames:      names,
-					HostOrResource: key,
-				})
+			windowEnd := group[start].Start.Add(sd.Window)
+			for end < len(group) && !group[end].Start.After(windowEnd) {
+				end++
+			}
+			if end-start >= sd.Threshold {
+				candidates = append(candidates, candidate{start: start, end: end})
 			}
 		}
+
+		appendCluster := func(start, end int) {
+			names := make([]string, 0, end-start)
+			seenNames := make(map[string]bool)
+			for _, execution := range group[start:end] {
+				if !seenNames[execution.Task.Name] {
+					names = append(names, execution.Task.Name)
+					seenNames[execution.Task.Name] = true
+				}
+			}
+			spikes = append(spikes, SpikeEvent{
+				Time:           group[start].Start,
+				Window:         sd.Window,
+				Count:          end - start,
+				TaskNames:      names,
+				HostOrResource: key,
+			})
+		}
+
+		if len(candidates) == 0 {
+			continue
+		}
+		clusterStart, clusterEnd := candidates[0].start, candidates[0].end
+		for _, next := range candidates[1:] {
+			if next.start < clusterEnd {
+				if next.end > clusterEnd {
+					clusterEnd = next.end
+				}
+				continue
+			}
+			appendCluster(clusterStart, clusterEnd)
+			clusterStart, clusterEnd = next.start, next.end
+		}
+		appendCluster(clusterStart, clusterEnd)
 	}
 
 	sort.Slice(spikes, func(i, j int) bool {
