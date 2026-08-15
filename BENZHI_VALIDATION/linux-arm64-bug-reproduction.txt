@@ -1,0 +1,39 @@
+Go result repository container validation
+task_id: 12
+task_type: diagnosis
+platform: linux/arm64
+image: gomark-task-12-arm64-parent:11d13912b7e4
+started_at: 2026-08-15T02:48:17.915Z
+finished_at: 2026-08-15T02:52:44.533Z
+status: pass
+verification_1: expected_exit=1; actual_exit=1; matched=true; command=go test ./pkg/timeline -run "^TestDetectSpikes_" -count=1 -v
+
+===== command 1 =====
+phase: bug_reproduction
+$ docker run --rm --network none --platform linux/arm64 --mount type=bind,source=E:\gomark\tmp\task-package-12-63c392ce-9236-46d2-a685-fe376426ec0c\trusted-test.patch,target=/tmp/gomark-trusted-test.patch,readonly -e GOTOOLCHAIN=local -e GOPROXY=off -e GOSUMDB=off gomark-task-12-arm64-parent:11d13912b7e4 bash -c set -o pipefail
+git apply --check /tmp/gomark-trusted-test.patch >/dev/null || exit 97
+git apply /tmp/gomark-trusted-test.patch >/dev/null || exit 98
+cd '/app'
+echo "$ go test ./pkg/timeline -run \"^TestDetectSpikes_\" -count=1 -v"
+go test ./pkg/timeline -run "^TestDetectSpikes_" -count=1 -v
+cwd: E:\gomark\tmp\task-package-12-63c392ce-9236-46d2-a685-fe376426ec0c\parent-source
+actual_exit: 1
+--- stdout ---
+$ go test ./pkg/timeline -run "^TestDetectSpikes_" -count=1 -v
+=== RUN   TestDetectSpikes_CrossingWindowBoundaryIsOneEvent
+    spike_behavior_test.go:22: want one four-execution spike, got []timeline.SpikeEvent{timeline.SpikeEvent{Time:time.Date(2024, time.June, 15, 0, 4, 0, 0, time.UTC), Window:300000000000, Count:4, TaskNames:[]string{"a", "b", "c", "d"}, HostOrResource:"host:worker"}, timeline.SpikeEvent{Time:time.Date(2024, time.June, 15, 0, 5, 0, 0, time.UTC), Window:300000000000, Count:3, TaskNames:[]string{"b", "c", "d"}, HostOrResource:"host:worker"}}
+--- FAIL: TestDetectSpikes_CrossingWindowBoundaryIsOneEvent (0.02s)
+=== RUN   TestDetectSpikes_SeparatedBurstsRemainSeparate
+--- PASS: TestDetectSpikes_SeparatedBurstsRemainSeparate (0.00s)
+=== RUN   TestDetectSpikes_GroupsByHostAndResource
+--- PASS: TestDetectSpikes_GroupsByHostAndResource (0.00s)
+=== RUN   TestDetectSpikes_ThunderingHerd
+--- PASS: TestDetectSpikes_ThunderingHerd (0.01s)
+=== RUN   TestDetectSpikes_NoSpike
+--- PASS: TestDetectSpikes_NoSpike (0.00s)
+FAIL
+FAIL	github.com/ops/cronchecker/pkg/timeline	0.233s
+FAIL
+
+--- stderr ---
+
